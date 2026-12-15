@@ -10,7 +10,7 @@ import os
 import cv2
 import numpy as np
 
-from .align import summarize
+from .align import offset, summarize
 from .cache import DBIN
 from .match import _ncc
 
@@ -30,7 +30,7 @@ RAMP = ["#b6d5f8", "#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"]
 EDGES = [0.25, 0.5, 1.0, 1.5, 3.0]
 
 
-MAKER = {"atlas5": "Atlas", "serialem": "SerialEM"}
+MAKER = {"atlas5": "Atlas", "serialem": "SerialEM", "leica": "LAS X"}
 
 
 def vendor_error(mosaic, seams):
@@ -46,39 +46,73 @@ def vendor_error(mosaic, seams):
     return summarize(out)
 
 
-def rendered_check(rend, seams, per_seam=4, size=(500, 100), search=20, seed=1, progress=lambda *a: None):
+def stage_scale(mosaic, seams, sol):
+    """Distance between tiles as measured in the images, relative to stage positions and recorded pixel size."""
+    if mosaic.scanned:
+        return None
+    good = [s for s in seams if s.ok and (mosaic.tiles[s.a].row == mosaic.tiles[s.b].row or mosaic.tiles[s.a].col == mosaic.tiles[s.b].col)]
+    if len(good) < 3:
+        return None
+    nom = np.array([np.subtract(mosaic.tiles[s.b].nominal, mosaic.tiles[s.a].nominal) for s in good])
+    if np.linalg.svd(nom, compute_uv=False)[-1] < mosaic.tiles[0].width / 4:
+        return None                                         # tiles in one line do not show both directions
+    X = np.linalg.lstsq(nom, np.array([offset(sol, s.a, s.b) for s in good]), rcond=None)[0]
+    return float(np.sqrt(abs(np.linalg.det(X))))
+
+
+def _beyond_focus(mosaic):
+    """Warning about Z stacks that end before all of the tile was in focus."""
+    out = [(t.meta.get("outside") or {}, t.label) for t in mosaic.tiles if t.stack is not None]
+    far = sorted(((o["share"], n) for o, n in out if o.get("share", 0) > 0.05), reverse=True)
+    if not far:
+        return []
+    step = mosaic.info.get("z_step_um", 0)
+    need = [f"about {v * step:.0f} µm {w}" for k, w in (("before", "before the first slice"), ("after", "past the last slice"))
+            if (v := max(o.get(k, 0) for o, _ in out)) * step >= 1]
+    return ["The Z stacks end before all of the sample comes into focus, so parts of these tiles stay blurred (estimated share): "
+            + ", ".join(f"{n} ({100 * s:.0f} %)" for s, n in far) + "."
+            + (f" Covering everything at this tilt would take {' and '.join(need)}." if need else "")]
+
+
+def rendered_check(rend, seams, per_seam=4, seed=1, progress=lambda *a: None):
     """Resample both tiles as the renderer does and measure what misalignment is left, at full
     resolution. Uses random positions in each overlap plus its first shared scan lines, where
     drift is fastest. Returns {seam index: errors in px}."""
-    rng = np.random.default_rng(seed)
-    sol, tiles, out, jitter, scanned = rend.sol, rend.mosaic.tiles, {}, 40, rend.mosaic.scanned
-    if not scanned:                              # overlaps of TEM montages are narrow
-        size, search, jitter = (100, 100), 12, 10
-    w, h = size[0] + 2 * search, size[1] + 2 * search
-    todo = sorted((k for k, s in enumerate(seams) if s.ok), key=lambda k: seams[k].a)
+    rng, small = np.random.default_rng(seed), np.random.default_rng(seed)
+    todo, out = sorted((k for k, s in enumerate(seams) if s.ok), key=lambda k: seams[k].a), {}
     for done, k in enumerate(todo, 1):
         progress("check", done, len(todo))
-        s = seams[k]
-        c = sol.to_mosaic(s.a, s.pa) - rend.origin
-        at = [c[i] + rng.uniform(-jitter, jitter, 2) for i in rng.choice(len(c), min(per_seam, len(c)), replace=False)]
-        m = np.median(c, axis=0)
-        first = 0 if not scanned else max(sol.to_mosaic(i, sol.to_tile(i, m + rend.origin) * [1, 0])[1] for i in (s.a, s.b)) - rend.origin[1]
-        if scanned:
-            at.append(np.array([m[0], first + h / 2 + 8]))
-        e = []
-        for p in at:
-            x, y = (p - [w / 2, h / 2]).astype(int)
-            la, lb = (rend.layer(i, x, y, w, h) for i in (s.a, s.b))
-            if la is None or lb is None or min(la[1].min(), lb[1].min()) < 3:
-                continue
-            A, B = (cv2.GaussianBlur(l[0], (0, 0), 1.5) - cv2.GaussianBlur(l[0], (0, 0), 30) for l in (la, lb))
-            r = _ncc(A, B[search:-search, search:-search])
-            if r is None or r[2] < 0.3 or r[3] < 0.05:
-                continue
-            e.append(search * 1.5 if r[4] else float(np.hypot(r[0] - search, r[1] - search)))
+        if rend.mosaic.scanned:
+            e = _check_join(rend, seams[k], per_seam, (500, 100), 20, 40, rng)
+        else:                                   # overlaps of camera images are narrow, some of them very
+            e = (_check_join(rend, seams[k], per_seam, (100, 100), 12, 10, rng)
+                 or _check_join(rend, seams[k], per_seam, (56, 56), 8, 4, small))
         if e:
             out[k] = e
     return out
+
+
+def _check_join(rend, s, per_seam, size, search, jitter, rng):
+    sol, scanned = rend.sol, rend.mosaic.scanned
+    w, h = size[0] + 2 * search, size[1] + 2 * search
+    c = sol.to_mosaic(s.a, s.pa) - rend.origin
+    at = [c[i] + rng.uniform(-jitter, jitter, 2) for i in rng.choice(len(c), min(per_seam, len(c)), replace=False)]
+    m = np.median(c, axis=0)
+    first = 0 if not scanned else max(sol.to_mosaic(i, sol.to_tile(i, m + rend.origin) * [1, 0])[1] for i in (s.a, s.b)) - rend.origin[1]
+    if scanned:
+        at.append(np.array([m[0], first + h / 2 + 8]))
+    e = []
+    for p in at:
+        x, y = (p - [w / 2, h / 2]).astype(int)
+        la, lb = (rend.layer(i, x, y, w, h) for i in (s.a, s.b))
+        if la is None or lb is None or min(la[1].min(), lb[1].min()) < 3:
+            continue
+        A, B = (cv2.GaussianBlur(l[0], (0, 0), 1.5) - cv2.GaussianBlur(l[0], (0, 0), 30) for l in (la, lb))
+        r = _ncc(A, B[search:-search, search:-search])
+        if r is None or r[2] < 0.3 or r[3] < 0.05:
+            continue
+        e.append(search * 1.5 if r[4] else float(np.hypot(r[0] - search, r[1] - search)))
+    return e
 
 
 def _worst(items, n=8):
@@ -88,10 +122,15 @@ def _worst(items, n=8):
     return ", ".join(f"{name} ({px:.1f} px)" for px, name in items[:n]) + more
 
 
-def flags(mosaic, seams, comps, cv, rend, checked):
+def flags(mosaic, seams, comps, cv, rend, checked, scale=None):
     """Plain-language list of everything a person should look at."""
     lab = [t.label for t in mosaic.tiles]
-    f = []
+    f = list(mosaic.info.get("notes", [])) + _beyond_focus(mosaic)
+    if scale and abs(scale - 1) > 0.03:
+        nm = mosaic.pixel_size_nm
+        f.append(f"Stage and pixel size disagree: the tiles lie {100 * abs(1 - scale):.1f} % {'closer together' if scale < 1 else 'farther apart'} in the "
+                 f"images than their stage positions say. If the stage is right, one pixel is {nm / scale:.4g} nm and not {nm:.4g} nm. "
+                 "The joins are not affected, but the scale in the saved files may be off by this much.")
     for c in comps[1:]:
         if len(c) > 1:
             f.append(f"A group of {len(c)} tiles is not tied to the rest, so its distance from the rest is only as good as the stage: "

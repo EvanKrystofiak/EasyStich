@@ -14,7 +14,7 @@
   const head = (title, ...sub) => el('div', { class: 'pageHead' }, el('h1', { class: 'pageTitle' }, title), el('div', { class: 'subtitle' }, sub));
   const check = (kind, title, detail) => el('div', { class: 'check ' + kind }, el('div', { class: 'checkIcon', 'aria-hidden': 'true' }, { warn: '!', ok: '✓', error: '×', info: 'i' }[kind]),
     el('div', null, el('div', { class: 'checkTitle' }, title), detail && el('div', { class: 'checkDetail dim' }, detail)));
-  const sourceName = { atlas5: 'Atlas 5', serialem: 'SerialEM' };
+  const sourceName = { atlas5: 'Atlas 5', serialem: 'SerialEM', leica: 'Leica LAS X' };
   const vendorName = { atlas5: "Atlas's saved stitch", serialem: "SerialEM's own alignment" };
 
   function statusBadge(app, d) {
@@ -40,6 +40,7 @@
     el('div', { class: 'formatList' },
       el('div', { class: 'card' }, el('h3', null, 'Atlas 5'), el('p', { class: 'dim' }, 'Region folders with a MosaicInfo .ve-mif file and Tile_r*-c*.tif images.')),
       el('div', { class: 'card' }, el('h3', null, 'SerialEM'), el('p', { class: 'dim' }, 'Montages saved as an .mrc stack with its .mrc.mdoc file.')),
+      el('div', { class: 'card' }, el('h3', null, 'Leica LAS X'), el('p', { class: 'dim' }, 'Tile scans in .lif files. Z stacks are turned into one image per tile.')),
       el('div', { class: 'card' }, el('h3', null, 'pyFIB'), el('p', { class: 'dim' }, 'Planned. Tile sets cannot be opened yet.'))),
     el('p', { class: 'center dim small' }, E.copyright));
 
@@ -61,12 +62,13 @@
       q && { label: 'Brightness step at joins', value: `${F.int(q.step[1])} counts`, sub: q.step[0] === q.step[1] ? 'left as recorded' : `was ${F.int(q.step[0])}` },
     ]));
     const acq = card('Acquisition', null, kv([
-      ['Beam', E.num(i.kv) ? `${+i.kv.toPrecision(3)} kV${E.num(i.current_na) ? `, ${+i.current_na.toPrecision(3)} nA` : ''}` : null], ['Microscope', i.microscope], ['Detector', i.detector],
+      ['Beam', E.num(i.kv) ? `${+i.kv.toPrecision(3)} kV${E.num(i.current_na) ? `, ${+i.current_na.toPrecision(3)} nA` : ''}` : null], ['Microscope', i.microscope], ['Mode', i.mode], ['Objective', i.objective], ['Detector', i.detector],
+      ['Z stack', i.slices ? `${i.slices} slices, ${i.z_step_um.toFixed(2)} µm apart` : null], ['Channels', i.channels > 1 ? F.int(i.channels) : null],
       ['Magnification', E.num(i.magnification) ? F.int(i.magnification) + '×' : null], ['Exposure', E.num(i.exposure_s) ? `${i.exposure_s} s` : null], ['Defocus', E.num(i.defocus_um) ? `${i.defocus_um.toFixed(1)} µm` : null],
       ['Dwell time', E.num(i.dwell_us) ? `${+i.dwell_us.toPrecision(3)} µs${i.line_average > 1 ? `, ${i.line_average}× line average` : ''}` : null],
       ['Stage settle time', E.num(i.settle_s) ? `${i.settle_s} s` : null], ['Started', i.started && F.date(i.started)], ['Finished', i.finished && F.date(i.finished)],
       ['Software', i.software], ['Source', d.path], i.missing && i.missing.length ? ['Missing tiles', i.missing.join(', ')] : null]));
-    const page = el('div', { class: 'page' }, head(d.name, badge('EM', 'em'), badge(sourceName[d.source] || d.source), statusBadge(app, d)),
+    const page = el('div', { class: 'page' }, head(d.name, d.source === 'leica' ? badge('LM', 'lm') : badge('EM', 'em'), badge(sourceName[d.source] || d.source), statusBadge(app, d)),
       el('div', { class: 'overviewGrid' }, preview, right));
     if (!d.image) { page.append(acq, el('button', { class: 'primary bigAction', onclick: () => app.go('stitch', d.id) }, 'Stitch this mosaic…')); return page; }
     const files = card('Files', el('button', { class: 'small', onclick: () => app.reveal() }, 'Open folder'), el('p', { class: 'small dim', style: 'margin:0 0 8px;word-break:break-all' }, d.output), kv((d.outputs || []).map((f) => [f.name, F.bytes(f.bytes)])));
@@ -112,11 +114,14 @@
     drawSeg();
     const opt = (name, body, hint) => el('div', { class: 'opt' }, el('div', null, name), body, hint && el('div', { class: 'hint' }, hint));
     const number = (key, min, max, name) => el('input', { type: 'number', min, max, value: f.options[key], 'aria-label': name, onchange: (e) => { f.options[key] = +e.target.value; } });
+    const select = (key, list, name) => el('select', { 'aria-label': name, onchange: (e) => { f.options[key] = e.target.value; } }, list.map(([v, n]) => el('option', { value: v, selected: f.options[key] === v }, n)));
     const jobs = el('div');
     const page = el('div', { class: 'page' }, head('Stitch'), jobs,
       el('div', { class: 'twoCol' }, card('Mosaics', null, picks), card('Options', null,
         opt('Results folder', el('div', { class: 'btnRow', style: 'flex-wrap:nowrap' }, out, el('button', { onclick: async () => { const p = await app.folderDialog('Choose the results folder', f.output, 'Use this folder'); if (p) { f.output = out.value = p; update(); } } }, 'Browse…')), 'Each mosaic gets its own folder inside.'),
         opt('File types', seg, 'TIFF opens in Fiji and QuPath, Zarr in napari and Python.'),
+        usable.some((m) => m.slices > 1) && opt('Z stacks', select('projection', [['auto', 'Automatic'], ['focus', 'Best focus'], ['max', 'Maximum']], 'Z projection'), 'Best focus suits widefield images, maximum suits confocal. Automatic chooses by how the images were taken.'),
+        usable.some((m) => m.channels > 1) && opt('Channel', number('channel', 1, 99, 'Channel number'), 'Which channel to stitch, counted from 1.'),
         opt('Brightness', el('label', { class: 'check2' }, el('input', { type: 'checkbox', checked: f.options.intensity, onchange: (e) => { f.options.intensity = e.target.checked; } }), 'Even out brightness between tiles'), 'Turn this off to keep gray values exactly as recorded.'),
         opt('Blend width', el('div', { class: 'btnRow' }, number('feather', 1, 400, 'Blend width in pixels'), 'px')),
         opt('Threads', number('workers', 1, st.cores, 'Number of threads'), `This computer has ${st.cores}. Stitching runs at low priority and never uses the GPU.`))),

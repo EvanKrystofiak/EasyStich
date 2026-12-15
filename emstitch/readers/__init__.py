@@ -2,9 +2,9 @@
 ``can_read(path)`` and ``read(path)`` in a new module and list it here."""
 import os
 
-from . import atlas, serialem
+from . import atlas, leica, serialem
 
-READERS = [atlas, serialem]
+READERS = [atlas, serialem, leica]
 SKIP = {"chips", "system volume information", "windows", "program files", "program files (x86)"}
 
 
@@ -25,8 +25,9 @@ def discover(root: str, depth: int = 5, limit: int = 4000):
     return found, False
 
 
-def read(path: str):
+def read(path: str, **options):
+    """``options`` go to the reader: ``projection`` and ``channel`` for Z stacks and channels, which only Leica files have."""
     for r in READERS:
         if r.can_read(path):
-            return r.read(path)
+            return r.read(path, **options) if r is leica else r.read(path)
     raise ValueError(f"No reader recognizes {path!r}. Supported: " + ", ".join(r.NAME for r in READERS))

@@ -39,6 +39,7 @@ class Job:
         o = self.options
         c = [python_exe(), "-m", "emstitch", self.source, "-o", self.output, "--progress", "--format", o["format"],
              "--feather", str(o["feather"]), "--workers", str(o["workers"])]
+        c += ["--projection", o.get("projection", "auto"), "--channel", str(o.get("channel", 1))]
         return c if o["intensity"] else c + ["--no-intensity"]
 
     def stages(self):

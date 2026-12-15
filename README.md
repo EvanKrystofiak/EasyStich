@@ -1,9 +1,10 @@
 # EasyStitch
 
-Stitches tiled electron microscopy data and corrects drift and distortion within each tile. CPU only.
+Stitches tiled electron and light microscopy data and corrects drift and distortion within each tile. CPU only.
 EasyStitch is the window; `emstitch` is the engine and command line behind it.
 
-Supported now: Atlas 5 region folders (SEM) and SerialEM montages (TEM, an `.mrc` stack with its `.mrc.mdoc`). pyFIB is planned.
+Supported now: Atlas 5 region folders (SEM) and SerialEM montages (TEM, an `.mrc` stack with its `.mrc.mdoc`)
+and Leica LAS X tile scans (`.lif`, widefield or confocal, with or without Z stacks). pyFIB is planned.
 
 ## Install (Windows)
 
@@ -23,7 +24,7 @@ in this folder.
 1. **Open folder…** Choose a region folder or the whole session folder; every mosaic inside is listed.
 2. **Stitch…** Tick the mosaics, check the results folder, press Stitch. They run one after another. You may close
    the window; the work goes on, and starting EasyStitch again shows the progress.
-3. **Overview, Mosaic, Joins** and **Drift** (SEM) or **Distortion** (TEM) show the result. Click a join to see it at full resolution.
+3. **Overview, Mosaic, Joins** and **Drift** (SEM) or **Distortion** (TEM, Leica) show the result. Click a join to see it at full resolution.
 
 An earlier result is replaced only when the new one is complete. Cancelling keeps it.
 
@@ -44,6 +45,7 @@ From this folder:
 ```powershell
 python -m emstitch "D:\Data\Session\User\Region1" -o "D:\Results"
 python -m emstitch "D:\Data\montage.mrc.mdoc" -o "D:\Results"
+python -m emstitch "D:\Data\scan.lif" -o "D:\Results"
 ```
 
 | Option | Effect |
@@ -52,6 +54,9 @@ python -m emstitch "D:\Data\montage.mrc.mdoc" -o "D:\Results"
 | `--format zarr\|tiff\|both` | Output type (default both) |
 | `--no-intensity` | Leave pixel brightness as recorded |
 | `--feather N` | Blend width at joins in px (default 32) |
+| `--projection auto\|focus\|max` | How a Z stack becomes one image (default auto: best focus for widefield, maximum for confocal) |
+| `--channel N` | Channel to stitch, from 1 (Leica) |
+| `--pixel-size NM` | True pixel size, if the recorded one is wrong |
 | `--workers N` | Parallel threads (default 4) |
 | `--keep-cache` | Keep working copies so a rerun starts faster |
 
@@ -85,12 +90,19 @@ Camera images (TEM) differ in four ways, all in `camera.py`. There is no drift c
 and a gentle warp of each tile take its place. Overlaps are matched at their true width, down to about 60 px. Brightness is
 one factor per tile plus the uneven illumination shared by all. Joins run along the middle of the overlaps.
 
+Z stacks (`project.py`) become one image per tile before anything else. *Best focus* takes each area from the slices in which
+it is sharp, which keeps the haze of widefield images out. *Maximum* takes the brightest value along Z. Where projected tiles
+overlap, the clearly sharper one is shown. The report says where a stack ended before the sample came into focus, and when
+stage positions and recorded pixel size disagree. A `.lif` with several tile scans gives one mosaic each; on the command line
+`scan.lif::2` is the second. Images lost to an interrupted copy are reported, and the rest is stitched. Confocal files have
+only been tested with made-up data so far.
+
 Limit: a smooth distortion shared by neighboring tiles leaves every seam closed, so it cannot be seen.
 
 ## Adding a source
 
 Write `readers/<name>.py` with `NAME`, `find(folder, files)`, `can_read(path)` and `read(path) -> Mosaic`, then add it to
-`READERS`. Set `scanned=False` for camera images (TEM), which selects the camera model.
+`READERS`. Set `scanned=False` for camera and light microscopy images, which selects the camera model.
 
 ## Tests
 

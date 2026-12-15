@@ -11,18 +11,22 @@ import tifffile
 import zarr
 from numcodecs import Blosc
 
-from .cache import DBIN
+from .cache import DBIN, SBIN
 
 CHUNK = 1024
 BLOCK = 2048
 EDGE = 6.0          # px next to the edge of the imaged area that are never used
 
 
+def stacked(mosaic):
+    return all(t.stack is not None for t in mosaic.tiles)
+
+
 def stacking_order(mosaic, inten, blurry=0.7):
     """Top first. The first scan of a spot is on top because it shows fresh tissue; clearly
     out-of-focus tiles go underneath everything else."""
     idx = sorted(range(len(mosaic.tiles)), key=lambda i: mosaic.tiles[i].order)
-    if inten.detail is None:
+    if inten.detail is None or stacked(mosaic):         # stacks are compared area by area instead
         return idx, []
     soft = sorted((i for i in idx if inten.detail[i] < blurry), key=lambda i: -inten.detail[i])
     return [i for i in idx if i not in soft] + soft, soft
@@ -54,6 +58,7 @@ class Renderer:
         self.cache, self.sol, self.inten, self.feather = cache, sol, inten, feather
         self.mosaic = cache.mosaic
         self.order, self.soft = stacking_order(self.mosaic, inten)
+        self.sharp = [cache.sharpness(i) for i in range(len(self.mosaic.tiles))] if stacked(self.mosaic) else None
         self.lo, self.hi = extent(self.mosaic, sol)
         self.origin = self.lo.min(0)
         self.shape = tuple(int(v) for v in (self.hi.max(0) - self.origin + 1)[::-1])
@@ -123,8 +128,16 @@ class Renderer:
 
     def _nearest(self, layers, h, w):
         """Camera images: show the tile whose edge is farthest away, so joins run along the middle of the
-        overlaps, where lens distortion and frame-edge artefacts are smallest."""
-        d = np.stack([np.where(l[1] > EDGE, (l[1] - EDGE) * (0.02 if i in self.soft else 1.0), -1e6) for i, l in layers])
+        overlaps, where lens distortion and frame-edge artefacts are smallest. Projected Z stacks can be
+        sharp in one part and blurred in another; there a clearly sharper tile is shown up to its edge."""
+        keep = [0.02 if i in self.soft else 1.0 for i, _ in layers]
+        if self.sharp and len(layers) > 1:
+            q = np.stack([np.where(l[1] > EDGE, cv2.remap(self.sharp[i], (l[3] + 0.5) * self.mosaic.tiles[i].width / SBIN - 0.5,
+                                                          (l[2] + 0.5) * self.mosaic.tiles[i].height / SBIN - 0.5, cv2.INTER_LINEAR,
+                                                          borderMode=cv2.BORDER_REPLICATE), 0) for i, l in layers])
+            r = np.clip((q / np.maximum(q.max(0), 1e-6) - 0.5) / 0.3, 0, 1)        # below half as sharp: hidden
+            keep = 0.02 + 0.98 * r * r * (3 - 2 * r)
+        d = np.stack([np.where(l[1] > EDGE, (l[1] - EDGE) * k, -1e6) for k, (i, l) in zip(keep, layers)])
         top = np.sort(d, axis=0)
         acc, tot = np.zeros((h, w), np.float32), np.zeros((h, w), np.float32)
         for k, (i, (im, dist, v, u)) in enumerate(layers):

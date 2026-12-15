@@ -48,20 +48,26 @@ def publish(new, out, name, replace_mosaic):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="emstitch", description="Drift-aware stitching of tiled EM data (CPU only).")
-    ap.add_argument("input", help="Atlas 5 region folder or .ve-mif file, or SerialEM .mdoc file")
+    ap = argparse.ArgumentParser(prog="emstitch", description="Drift-aware stitching of tiled microscopy data (CPU only).")
+    ap.add_argument("input", help="Atlas 5 region folder or .ve-mif file, SerialEM .mdoc file, or Leica .lif file ('file.lif::2' is its second tile scan)")
     ap.add_argument("-o", "--output", required=True, help="folder for results; a subfolder per mosaic is made")
     ap.add_argument("--workers", type=int, default=4, help="parallel threads (default 4)")
     ap.add_argument("--format", choices=("zarr", "tiff", "both"), default="both")
     ap.add_argument("--no-intensity", action="store_true", help="leave pixel brightness as recorded")
     ap.add_argument("--feather", type=float, default=32, help="blend width at joins, px (default 32)")
+    ap.add_argument("--projection", choices=("auto", "focus", "max"), default="auto",
+                    help="Z stacks: best focus or maximum (auto: best focus for widefield, maximum for confocal)")
+    ap.add_argument("--channel", type=int, default=1, help="which channel to stitch, from 1 (Leica files)")
+    ap.add_argument("--pixel-size", type=float, metavar="NM", help="true pixel size in nm, if the recorded one is wrong")
     ap.add_argument("--align-only", action="store_true", help="solve and report, but do not write the mosaic")
     ap.add_argument("--keep-cache", action="store_true", help="keep the working copies, so a rerun starts faster")
     ap.add_argument("--progress", action="store_true", help=argparse.SUPPRESS)     # machine-readable, for the UI
     a = ap.parse_args(argv)
-    if a.workers < 1 or a.feather <= 0:
-        ap.error("--workers and --feather must be positive")
+    if a.workers < 1 or a.feather <= 0 or (a.pixel_size is not None and a.pixel_size <= 0):
+        ap.error("--workers, --feather and --pixel-size must be positive")
     cv2.setNumThreads(1)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     try:
         import psutil
         psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
@@ -80,7 +86,11 @@ def main(argv=None):
             last[stage] = pct
             print("@" + json.dumps(dict(stage=stage, percent=pct)), flush=True)
 
-    mos = read(a.input)
+    mos = read(a.input, projection=None if a.projection == "auto" else a.projection, channel=a.channel)
+    if a.pixel_size:
+        for t in mos.tiles:                     # tile positions were worked out with the recorded size
+            t.nominal = tuple(v * mos.pixel_size_nm / a.pixel_size for v in t.nominal)
+        mos.pixel_size_nm = a.pixel_size
     out = os.path.join(a.output, mos.name)
     final, out = out, os.path.join(out, STAGING)      # an earlier result stays intact until this one is complete
     shutil.rmtree(out, ignore_errors=True)
@@ -121,12 +131,13 @@ def main(argv=None):
             files.insert(0, os.path.basename(zp))
     log("checking rendered seams")
     checked = report.rendered_check(rend, seams, progress=progress)
-    flagged = report.flags(mos, seams, comps, cv, rend, checked)
+    scale = report.stage_scale(mos, seams, sol)
+    flagged = report.flags(mos, seams, comps, cv, rend, checked, scale)
     vendor = report.vendor_error(mos, seams)
     with open(os.path.join(out, "solution.json"), "w") as fh:
         json.dump(dict(emstitch=__version__, mosaic=mos.name, pixel_size_nm=mos.pixel_size_nm,
                        origin=rend.origin.tolist(), shape=rend.shape, alignment=sol.to_dict(), intensity=inten.to_dict(),
-                       heldout=c, rigid_heldout=rigid, vendor=vendor,
+                       heldout=c, rigid_heldout=rigid, vendor=vendor, stage_scale=scale,
                        rendered=summarize([np.array(v) for v in checked.values()]), flags=flagged), fh, indent=1)
     report.write_csv(os.path.join(out, "seams.csv"), mos, seams, sol, cv, checked)
     report.write_html(os.path.join(out, "report.html"), mos, seams, sol, inten, rend, cv, rigid, vendor, checked, flagged, files)

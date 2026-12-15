@@ -22,7 +22,7 @@ CONFIG = os.path.join(ROOT, "config", "settings.json")
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg"}
 DEFAULTS = dict(folder=None, output=os.path.join(os.path.dirname(ROOT), "output"),
-                options=dict(format="both", intensity=True, feather=32, workers=4))
+                options=dict(format="both", intensity=True, feather=32, workers=4, projection="auto", channel=1))
 IDLE_SECONDS = 300
 # Bytes written per byte of raw tile data, from the first two Atlas regions.
 SIZE = dict(zarr=0.65, tiff=0.65, work=0.40)
@@ -35,11 +35,14 @@ class UserError(Exception):
 def clean_options(o):
     o = dict(DEFAULTS["options"], **(o or {}))
     try:
-        out = dict(format=o["format"], intensity=bool(o["intensity"]), feather=float(o["feather"]), workers=int(o["workers"]))
+        out = dict(format=o["format"], intensity=bool(o["intensity"]), feather=float(o["feather"]), workers=int(o["workers"]),
+                   projection=o["projection"], channel=int(o["channel"]))
     except (TypeError, ValueError):
-        raise UserError("Blend width and threads must be numbers.")
+        raise UserError("Blend width, threads and channel must be numbers.")
     if out["format"] not in ("both", "zarr", "tiff"):
         raise UserError("Unknown file type.")
+    if out["projection"] not in ("auto", "focus", "max") or not 1 <= out["channel"] <= 99:
+        raise UserError("Unknown projection or channel.")
     if not 1 <= out["feather"] <= 400:
         raise UserError("Blend width must be between 1 and 400 px.")
     if not 1 <= out["workers"] <= (os.cpu_count() or 4):
@@ -114,7 +117,8 @@ class App:
             items.append(dict(id=i, name=e["name"], scanned=m.scanned if m else True, error=e["error"], path=e["path"], tiles=len(m.tiles) if m else 0,
                               missing=len(m.info.get("missing", [])) if m else 0, done=bool(img),
                               stamp=self.pyramids.stamp(img) if img else None,
-                              raw=sum(t.width * t.height * 2 for t in m.tiles) if m else 0))
+                              raw=sum(t.width * t.height * 2 for t in m.tiles) if m else 0,
+                              slices=m.info.get("slices", 1) if m else 1, channels=m.info.get("channels", 1) if m else 1))
         out = self.settings["output"]
         probe = out
         while probe and not os.path.isdir(probe) and os.path.dirname(probe) != probe:

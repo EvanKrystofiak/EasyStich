@@ -1,6 +1,7 @@
 """Reads tiles and keeps a 2x-binned copy and an edge-distance map on disk."""
 from __future__ import annotations
 
+import json
 import os
 import threading
 from collections import OrderedDict
@@ -9,15 +10,18 @@ import cv2
 import numpy as np
 import tifffile
 
-from . import mrc
+from . import mrc, project
 
 BIN = 2        # binning of the matching copy
 DBIN = 4       # binning of the edge-distance map
+SBIN = 32      # binning of the sharpness map of projected stacks
 
 
 def read_raw(tile) -> np.ndarray:
     try:
-        if tile.section is not None:
+        if tile.stack is not None:
+            a, tile.meta["outside"] = project.project(tile.stack, tile.projection)
+        elif tile.section is not None:
             a = mrc.section(tile.path, tile.section)
             if a.dtype != np.uint8 or tile.lift:
                 a = np.clip(np.rint(a.astype(np.float32) + tile.lift), 1, 65535).astype(np.uint16)
@@ -56,16 +60,33 @@ class TileCache:
         self._raw, self._lock, self._loading = OrderedDict(), threading.Lock(), {}
 
     def _paths(self, t):
-        b = os.path.join(self.folder, t.name)
+        b = os.path.join(self.folder, t.name + (f".{t.projection}" if t.stack is not None else ""))
         return b + ".bin2.npy", b + ".dist.npy"
+
+    def _projected(self, t):
+        """Files of a projected stack: image, sharpness map, what the stack misses."""
+        b = os.path.join(self.folder, f"{t.name}.{t.projection}")
+        return b + ".npy", b + ".sharp.npy", b + ".json"
 
     def prepare(self, i):
         t = self.mosaic.tiles[i]
         pb, pd = self._paths(t)
         src = os.path.getmtime(t.path)
-        if all(os.path.isfile(p) and os.path.getmtime(p) > src for p in (pb, pd)):
+        want = (pb, pd) if t.stack is None else (pb, pd, *self._projected(t))
+        if all(os.path.isfile(p) and os.path.getmtime(p) > src for p in want):
+            if t.stack is not None:
+                with open(want[-1], encoding="utf-8") as fh:
+                    t.meta["outside"] = json.load(fh)
             return
         a = read_raw(t)
+        if t.stack is not None:                     # projecting takes seconds, so do it once
+            *maps, facts = self._projected(t)
+            for p, arr in zip(maps, (a, project.sharpness(a, SBIN))):
+                with open(p + ".tmp", "wb") as fh:
+                    np.save(fh, arr)
+                os.replace(p + ".tmp", p)
+            with open(facts, "w", encoding="utf-8") as fh:
+                json.dump(t.meta["outside"], fh)
         m = valid_mask(a, self.mosaic.fill_value)
         b = bin_mean(a.astype(np.float32), BIN)
         full = bin_mean(m.astype(np.float32), BIN) > 0.999
@@ -85,6 +106,10 @@ class TileCache:
         """Distance in full-resolution pixels to the nearest edge of the imaged area, 4x binned."""
         return np.load(self._paths(self.mosaic.tiles[i])[1], mmap_mode="r")
 
+    def sharpness(self, i):
+        """Sharpness map of a projected stack, 32x binned."""
+        return np.load(self._projected(self.mosaic.tiles[i])[1])
+
     def raw(self, i):
         """Full-resolution tile; recently used tiles stay in memory."""
         with self._lock:
@@ -97,7 +122,8 @@ class TileCache:
                 if i in self._raw:
                     self._raw.move_to_end(i)
                     return self._raw[i]
-            a = read_raw(self.mosaic.tiles[i])
+            t = self.mosaic.tiles[i]
+            a = read_raw(t) if t.stack is None else np.load(self._projected(t)[0])
             with self._lock:
                 self._raw[i] = a
                 while len(self._raw) > self.max_raw:

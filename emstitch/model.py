@@ -24,6 +24,8 @@ class Tile:
     col: int = 0
     meta: dict = field(default_factory=dict)
     section: int | None = None      # number of the image inside ``path`` when that is a stack
+    stack: object | None = None     # project.Stack when the tile is a Z stack
+    projection: str | None = None   # how to turn that stack into one image
     lift: float = 0.0               # added to stored values, so that none is 0 or negative
 
     @property
