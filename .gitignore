@@ -1,0 +1,10 @@
+# settings of this computer
+config/
+__pycache__/
+*.pyc
+# image data and results never belong here
+*.mrc
+*.mdoc
+*.tif
+*.tiff
+*.zarr/

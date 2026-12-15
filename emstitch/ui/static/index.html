@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Evan Krystofiak">
+<meta name="copyright" content="Copyright © 2026 Evan Krystofiak">
+<title>EasyStitch</title>
+<link rel="icon" type="image/svg+xml" href="easystitch.svg">
+<link rel="stylesheet" href="easystitch.css">
+</head>
+<body>
+<div id="app">
+  <header id="topBar">
+    <span class="barLabel">Folder:</span>
+    <button id="fileField" class="field" title="Choose a folder (Ctrl+O)">No folder open</button>
+    <button id="btnOpen" title="Open a folder that holds tiled mosaics (Ctrl+O)">Open folder…</button>
+    <div class="menuWrap">
+      <button id="btnResults" aria-haspopup="true" aria-expanded="false" disabled>Results ▾</button>
+      <div id="resultsMenu" class="menu">
+        <button data-action="folder">Open results folder</button>
+        <a data-action="report" target="_blank" rel="noopener">Open quality report</a>
+        <a data-action="csv">Save join table (.csv)</a>
+      </div>
+    </div>
+    <button id="btnStitch" class="primary bigAction" disabled>Stitch…</button>
+  </header>
+
+  <nav id="navBar">
+    <div class="brand">
+      <div class="name"><img src="easystitch.svg" alt="" class="logo">EasyStitch</div>
+      <div class="sub">EM mosaic stitching</div>
+    </div>
+    <div id="navButtons"></div>
+    <section id="filesCard" class="card">
+      <div class="filesHead"><h3>Mosaics</h3></div>
+      <div id="filesCount" class="dim small">none open</div>
+      <div id="filesList"></div>
+    </section>
+  </nav>
+
+  <main id="page" tabindex="-1"></main>
+
+  <footer id="statusBar"><span id="statusLeft" role="status">Starting…</span><span id="statusRight"></span></footer>
+</div>
+<div id="tip"></div>
+<script src="core.js"></script>
+<script src="viewer.js"></script>
+<script src="charts.js"></script>
+<script src="pages.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

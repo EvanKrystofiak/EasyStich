@@ -1,0 +1,8 @@
+numpy>=2.0
+scipy>=1.13
+opencv-python-headless>=4.10
+tifffile>=2024.8
+imagecodecs>=2024.6
+# the code uses the zarr 2 interface
+zarr>=2.18,<3
+numcodecs>=0.13,<0.16
