@@ -1,7 +1,7 @@
-# pyTile
+# EasyStitch
 
 Stitches tiled electron microscopy data and corrects drift and distortion within each tile. CPU only.
-`emstitch` is the engine and command line; EasyStitch is its window.
+EasyStitch is the window; `emstitch` is the engine and command line behind it.
 
 Supported now: Atlas 5 region folders (SEM) and SerialEM montages (TEM, an `.mrc` stack with its `.mrc.mdoc`). pyFIB is planned.
 
