@@ -31,6 +31,8 @@ class SolveConfig:
     # as a fraction of half the tile width.
     warp: tuple = (0.01, 0.003, 0.0015)
     lens: float = 0.003           # the same for each term of the lens distortion shared by all tiles
+    strong_lens: float = 0.015    # instead of ``lens`` for the terms that joins can show, at low magnification
+    lens_tie: float = 0.0005      # there: size of terms that joins cannot show, and how far cubic ones may be from radial plus spiral
     gross_camera_px: float = 15.0 # limit for camera images, where tiles may rotate and stretch in the check
 
 

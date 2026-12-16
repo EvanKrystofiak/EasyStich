@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from .match import MatchConfig, match_pair, rescue_pair
+from .match import MatchConfig, match_pair, refine_pair, rescue_pair
 from .solve import SolveConfig, components, reject_gross, solve
 
 
@@ -57,6 +57,19 @@ def align(cache, mcfg=MatchConfig(), scfg=SolveConfig(), workers=4, log=print, p
             log(f"rescue pass: {sum(s.ok for s in fresh)} of {len(retry)} more")
             if not any(s.ok for s in fresh):
                 break
+        if mos.bends:
+            side = [i for i, s in enumerate(seams) if (mos.tiles[s.a].row == mos.tiles[s.b].row) != (mos.tiles[s.a].col == mos.tiles[s.b].col)]
+            for _ in range(2):
+                sol, before = reject_gross(mos, seams, scfg), sum(len(s.pa) for s in seams if s.ok)
+
+                def refined(i):
+                    a, b = seams[i].a, seams[i].b
+                    return refine_pair(cache, a, b, lambda p: sol.to_tile(a, sol.to_mosaic(b, p)) - p, mcfg)
+
+                for i, s in zip(side, list(ex.map(refined, side))):
+                    if s.ok:
+                        seams[i] = s
+                log(f"matched again with the lens distortion known: {before} to {sum(len(s.pa) for s in seams if s.ok)} patches")
     reject_gross(mos, seams, scfg)
     sol = solve(mos, seams, scfg)
     comps = components(mos, seams)

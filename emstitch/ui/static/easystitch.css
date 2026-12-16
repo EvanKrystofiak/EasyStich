@@ -104,7 +104,7 @@ input[type=search]:hover, select:hover, textarea:hover, input[type=search]:focus
 .filesHead { display: flex; justify-content: space-between; align-items: center; }
 .filesHead h3 { margin: 0; font-size: 17px; }
 #filesList { overflow: auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1 1 auto; }
-.fileBtn { text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 6px 9px; min-height: 0; border-radius: 6px; background: var(--bg); }
+.fileBtn { flex: none; text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 6px 9px; min-height: 0; border-radius: 6px; background: var(--bg); }
 .fileBtn.on { background: var(--sel); border-color: var(--accent); }
 .fileName { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fileMeta { font-size: 11px; color: var(--dim); }

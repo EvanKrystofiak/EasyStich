@@ -30,7 +30,7 @@ RAMP = ["#b6d5f8", "#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"]
 EDGES = [0.25, 0.5, 1.0, 1.5, 3.0]
 
 
-MAKER = {"atlas5": "Atlas", "serialem": "SerialEM", "leica": "LAS X"}
+MAKER = {"atlas5": "Atlas", "serialem": "SerialEM", "tomo5": "Tomo5", "leica": "LAS X"}
 
 
 def vendor_error(mosaic, seams):
@@ -84,6 +84,8 @@ def rendered_check(rend, seams, per_seam=4, seed=1, progress=lambda *a: None):
         progress("check", done, len(todo))
         if rend.mosaic.scanned:
             e = _check_join(rend, seams[k], per_seam, (500, 100), 20, 40, rng)
+        elif rend.mosaic.smooth:                # few electrons: small patches would compare noise with noise
+            e = _check_join(rend, seams[k], per_seam, (140, 140), 16, 10, rng)
         else:                                   # overlaps of camera images are narrow, some of them very
             e = (_check_join(rend, seams[k], per_seam, (100, 100), 12, 10, rng)
                  or _check_join(rend, seams[k], per_seam, (56, 56), 8, 4, small))
@@ -107,7 +109,7 @@ def _check_join(rend, s, per_seam, size, search, jitter, rng):
         la, lb = (rend.layer(i, x, y, w, h) for i in (s.a, s.b))
         if la is None or lb is None or min(la[1].min(), lb[1].min()) < 3:
             continue
-        A, B = (cv2.GaussianBlur(l[0], (0, 0), 1.5) - cv2.GaussianBlur(l[0], (0, 0), 30) for l in (la, lb))
+        A, B = (cv2.GaussianBlur(l[0], (0, 0), max(1.5, rend.mosaic.smooth)) - cv2.GaussianBlur(l[0], (0, 0), 30) for l in (la, lb))
         r = _ncc(A, B[search:-search, search:-search])
         if r is None or r[2] < 0.3 or r[3] < 0.05:
             continue
@@ -238,7 +240,7 @@ def write_qc(path, mosaic, seams, sol, inten, rend, cv, rigid, vendor, checked, 
              for i, t in enumerate(mosaic.tiles)]
     out = dict(name=mosaic.name, pixel_size_nm=mosaic.pixel_size_nm, shape=list(rend.shape), tiles=tiles, seams=rows,
                heldout=summarize(cv), rigid=rigid, vendor=vendor, rendered=summarize([np.array(v) for v in checked.values()]),
-               step=[rnd(inten.before, 0), rnd(inten.after, 0)], flags=flagged, files=files)
+               step=[rnd(v / mosaic.tiles[0].scale, 0) for v in (inten.before, inten.after)], flags=flagged, files=files)
     if not mosaic.scanned:
         out["camera"] = dict(lens=[[rnd(v, 2) for v in r] for r in sol.lens_grid()], size=[mosaic.tiles[0].width, mosaic.tiles[0].height],
                              warp=[rnd(sol.warp_rms(i), 2) for i in range(len(mosaic.tiles))])
@@ -370,7 +372,7 @@ def write_html(path, mosaic, seams, sol, inten, rend, cv, rigid, vendor, checked
 <div class="tiles"><div class="tile">Typical seam error<b>{f(c, 'median')}</b><span class="mut">{c.get('median', 0) * nm:.1f} nm, held-out median</span></div>
 <div class="tile">95% of patches within<b>{f(c, 'p95')}</b><span class="mut">{c.get('p95', 0) * nm:.1f} nm, held-out</span></div>
 <div class="tile">Tiles tied<b>{tied} of {len(mosaic.tiles)}</b><span class="mut">{sum(s.ok for s in seams)} of {len(seams)} overlaps matched</span></div>
-<div class="tile">Brightness step at seams<b>{inten.after:.0f}</b><span class="mut">counts, was {inten.before:.0f}</span></div></div>
+<div class="tile">Brightness step at seams<b>{inten.after / mosaic.tiles[0].scale:.0f}</b><span class="mut">counts, was {inten.before / mosaic.tiles[0].scale:.0f}</span></div></div>
 <h2>Needs a look</h2>{'<ul>' + ''.join(f'<li>{esc(x)}</li>' for x in flagged) + '</ul>' if flagged else '<p>Nothing flagged.</p>'}
 <h2>Accuracy</h2><p>Held-out: parts of each seam were left out of the fit and then used to measure it.</p>
 <div class="scroll"><table><tr><th></th><th>Median</th><th>RMS</th><th>95th percentile</th><th>Max</th></tr>

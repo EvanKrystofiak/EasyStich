@@ -14,7 +14,7 @@
   const head = (title, ...sub) => el('div', { class: 'pageHead' }, el('h1', { class: 'pageTitle' }, title), el('div', { class: 'subtitle' }, sub));
   const check = (kind, title, detail) => el('div', { class: 'check ' + kind }, el('div', { class: 'checkIcon', 'aria-hidden': 'true' }, { warn: '!', ok: '✓', error: '×', info: 'i' }[kind]),
     el('div', null, el('div', { class: 'checkTitle' }, title), detail && el('div', { class: 'checkDetail dim' }, detail)));
-  const sourceName = { atlas5: 'Atlas 5', serialem: 'SerialEM', leica: 'Leica LAS X' };
+  const sourceName = { atlas5: 'Atlas 5', serialem: 'SerialEM', tomo5: 'Tomo5 search map', leica: 'Leica LAS X' };
   const vendorName = { atlas5: "Atlas's saved stitch", serialem: "SerialEM's own alignment" };
 
   function statusBadge(app, d) {
@@ -40,6 +40,7 @@
     el('div', { class: 'formatList' },
       el('div', { class: 'card' }, el('h3', null, 'Atlas 5'), el('p', { class: 'dim' }, 'Region folders with a MosaicInfo .ve-mif file and Tile_r*-c*.tif images.')),
       el('div', { class: 'card' }, el('h3', null, 'SerialEM'), el('p', { class: 'dim' }, 'Montages saved as an .mrc stack with its .mrc.mdoc file.')),
+      el('div', { class: 'card' }, el('h3', null, 'Tomo5'), el('p', { class: 'dim' }, 'Search maps from a Krios or Glacios: folders with a SearchMap.dm file and Tile_*.mrc images.')),
       el('div', { class: 'card' }, el('h3', null, 'Leica LAS X'), el('p', { class: 'dim' }, 'Tile scans in .lif files. Z stacks are turned into one image per tile.')),
       el('div', { class: 'card' }, el('h3', null, 'pyFIB'), el('p', { class: 'dim' }, 'Planned. Tile sets cannot be opened yet.'))),
     el('p', { class: 'center dim small' }, E.copyright));
@@ -65,6 +66,7 @@
       ['Beam', E.num(i.kv) ? `${+i.kv.toPrecision(3)} kV${E.num(i.current_na) ? `, ${+i.current_na.toPrecision(3)} nA` : ''}` : null], ['Microscope', i.microscope], ['Mode', i.mode], ['Objective', i.objective], ['Detector', i.detector],
       ['Z stack', i.slices ? `${i.slices} slices, ${i.z_step_um.toFixed(2)} µm apart` : null], ['Channels', i.channels > 1 ? F.int(i.channels) : null],
       ['Magnification', E.num(i.magnification) ? F.int(i.magnification) + '×' : null], ['Exposure', E.num(i.exposure_s) ? `${i.exposure_s} s` : null], ['Defocus', E.num(i.defocus_um) ? `${i.defocus_um.toFixed(1)} µm` : null],
+      ['Dose', E.num(i.electrons_px) ? `${+i.electrons_px.toPrecision(2)} electrons per pixel` : null], ['Pixel values', i.value_scale > 1 ? `counts × ${i.value_scale}` : null],
       ['Dwell time', E.num(i.dwell_us) ? `${+i.dwell_us.toPrecision(3)} µs${i.line_average > 1 ? `, ${i.line_average}× line average` : ''}` : null],
       ['Stage settle time', E.num(i.settle_s) ? `${i.settle_s} s` : null], ['Started', i.started && F.date(i.started)], ['Finished', i.finished && F.date(i.finished)],
       ['Software', i.software], ['Source', d.path], i.missing && i.missing.length ? ['Missing tiles', i.missing.join(', ')] : null]));

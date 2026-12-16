@@ -49,7 +49,7 @@ def publish(new, out, name, replace_mosaic):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="emstitch", description="Drift-aware stitching of tiled microscopy data (CPU only).")
-    ap.add_argument("input", help="Atlas 5 region folder or .ve-mif file, SerialEM .mdoc file, or Leica .lif file ('file.lif::2' is its second tile scan)")
+    ap.add_argument("input", help="Atlas 5 region folder or .ve-mif file, SerialEM .mdoc file, Tomo5 search map folder, or Leica .lif file ('file.lif::2' is its second tile scan)")
     ap.add_argument("-o", "--output", required=True, help="folder for results; a subfolder per mosaic is made")
     ap.add_argument("--workers", type=int, default=4, help="parallel threads (default 4)")
     ap.add_argument("--format", choices=("zarr", "tiff", "both"), default="both")

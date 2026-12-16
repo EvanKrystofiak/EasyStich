@@ -27,6 +27,8 @@ class Tile:
     stack: object | None = None     # project.Stack when the tile is a Z stack
     projection: str | None = None   # how to turn that stack into one image
     lift: float = 0.0               # added to stored values, so that none is 0 or negative
+    scale: float = 1.0              # stored values are multiplied by this before ``lift`` is added
+    bottom_up: bool = True          # an MRC section starts with its lowest row, as SerialEM writes it
 
     @property
     def label(self) -> str:
@@ -43,6 +45,8 @@ class Mosaic:
     fill_value: int | None = 0      # pixel value meaning "not imaged"
     info: dict = field(default_factory=dict)        # acquisition facts worth showing a person
     preview: str | None = None                      # small overview image made by the microscope
+    bends: bool = False             # strong lens distortion (low magnification): the shift changes by tens of px along a join
+    smooth: float = 0.0             # for matching images with few electrons per pixel: blur them this much, px. 0 = not noisy
     # Optional vendor solution, per tile: (2x2 matrix M, offset t), world = M @ p + t in pixels.
     reference: dict[str, tuple[np.ndarray, np.ndarray]] | None = None
 

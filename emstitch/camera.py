@@ -119,9 +119,19 @@ def _system(mosaic, seams, cfg):
     for j, (a, b) in enumerate(WARP):
         sd[1 + j:o_lens:q] = cfg.warp[a + b - 1] * size[0, 0] / 2
     sd[o_lens:o_land], sd[o_land:] = cfg.lens * size[0, 0] / 2, 1e5
+    tie = sp.csr_matrix((n, n))
+    if mosaic.bends:
+        # Narrow joins show the terms xy, x2y and xy2. x2, y2, x3 and y3 only look like a different stage calibration, and
+        # left free they run away. So x2 and y2 stay near zero, and for the others: a lens makes radial (r2 x, r2 y) and spiral (-r2 y, r2 x) distortion: x3 goes with xy2 and y3 with x2y.
+        at = {t: o_lens + i for i, t in enumerate(LENS)}
+        for t, i in at.items():
+            sd[i] = (cfg.lens_tie if t in ((2, 0), (0, 2)) else cfg.strong_lens) * size[0, 0] / 2
+        a, b = [at[3, 0], at[0, 3]], [at[1, 2], at[2, 1]]
+        D = sp.csr_matrix(([1.0, 1.0, -1.0, -1.0], ([0, 1, 0, 1], a + b)), (2, n))
+        tie = D.T @ D / (cfg.lens_tie * size[0, 0] / 2) ** 2
     mean = sp.csr_matrix((np.full(T * q, 10.0), (np.tile(np.arange(q), T), np.arange(T * q))), (q, n))
     mean = sp.diags(np.r_[1.0 / T, np.ones(q - 1)]) @ mean             # overall position is arbitrary
-    P = land.T @ land + sp.diags(1 / sd ** 2) + mean.T @ mean
+    P = land.T @ land + sp.diags(1 / sd ** 2) + mean.T @ mean + tie
 
     def solution(x):
         c = x[:o_lens].reshape(T, q, 2)

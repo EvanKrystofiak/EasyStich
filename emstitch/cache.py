@@ -22,9 +22,9 @@ def read_raw(tile) -> np.ndarray:
         if tile.stack is not None:
             a, tile.meta["outside"] = project.project(tile.stack, tile.projection)
         elif tile.section is not None:
-            a = mrc.section(tile.path, tile.section)
-            if a.dtype != np.uint8 or tile.lift:
-                a = np.clip(np.rint(a.astype(np.float32) + tile.lift), 1, 65535).astype(np.uint16)
+            a = mrc.section(tile.path, tile.section, bottom_up=tile.bottom_up)
+            if a.dtype != np.uint8 or tile.lift or tile.scale != 1:
+                a = np.clip(np.rint(a.astype(np.float32) * tile.scale + tile.lift), 1, 65535).astype(np.uint16)
         else:
             a = tifffile.imread(tile.path)
     except Exception as e:

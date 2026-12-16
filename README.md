@@ -3,7 +3,8 @@
 Stitches tiled electron and light microscopy data and corrects drift and distortion within each tile. CPU only.
 EasyStitch is the window; `emstitch` is the engine and command line behind it.
 
-Supported now: Atlas 5 region folders (SEM) and SerialEM montages (TEM, an `.mrc` stack with its `.mrc.mdoc`)
+Supported now: Atlas 5 region folders (SEM), SerialEM montages (TEM, an `.mrc` stack with its `.mrc.mdoc`),
+Tomo5 search maps from a Krios or Glacios (folders with `SearchMap.dm` and one `.mrc` per tile)
 and Leica LAS X tile scans (`.lif`, widefield or confocal, with or without Z stacks). pyFIB is planned.
 
 ## Install (Windows)
@@ -45,6 +46,7 @@ From this folder:
 ```powershell
 python -m emstitch "D:\Data\Session\User\Region1" -o "D:\Results"
 python -m emstitch "D:\Data\montage.mrc.mdoc" -o "D:\Results"
+python -m emstitch "D:\Data\Session\SearchMaps\SearchMap_1_20261013_113752" -o "D:\Results"
 python -m emstitch "D:\Data\scan.lif" -o "D:\Results"
 ```
 
@@ -89,6 +91,12 @@ Pixel value 0 means not imaged. Source files are never changed.
 Camera images (TEM) differ in four ways, all in `camera.py`. There is no drift curve: a lens distortion shared by all tiles
 and a gentle warp of each tile take its place. Overlaps are matched at their true width, down to about 60 px. Brightness is
 one factor per tile plus the uneven illumination shared by all. Joins run along the middle of the overlaps.
+
+Tomo5 search maps use the same camera model. Tile places come from `SearchMap.dm`; `SearchMap.mrc`, Tomo5's own map, has the
+tiles pasted at those places without alignment and is not used. Pixel values are written as counts x 10 (less if that would not
+fit; the Overview page says which), because dark areas hold only a few counts and averages need finer steps. With few
+electrons per pixel (`DoseOnCamera`, typically on the Glacios) the images are blurred for matching, never in the result, and
+longer patches are compared. Tiles that show only grid bar stay at their stage position. Maps of a single tile are not listed.
 
 Z stacks (`project.py`) become one image per tile before anything else. *Best focus* takes each area from the slices in which
 it is sharp, which keeps the haze of widefield images out. *Maximum* takes the brightest value along Z. Where projected tiles
