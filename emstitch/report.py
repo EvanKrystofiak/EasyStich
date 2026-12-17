@@ -13,6 +13,7 @@ import numpy as np
 from .align import offset, summarize
 from .cache import DBIN
 from .match import _ncc
+from .render import invert
 
 CSS = """
 .viz{color-scheme:light;--bg:#fff;--ink:#191919;--mut:#666;--grid:#e3e3e3;--cell:#f5f5f5;--s1:#257de0;--s2:#f47230}
@@ -238,7 +239,7 @@ def write_qc(path, mosaic, seams, sol, inten, rend, cv, rigid, vendor, checked, 
                   outline=_outline(rend, i), soft=i in rend.soft,
                   drift=None if cur is None else [[rnd(v, 2) for v in cur[i, :, ax]] for ax in (0, 1)])
              for i, t in enumerate(mosaic.tiles)]
-    out = dict(name=mosaic.name, pixel_size_nm=mosaic.pixel_size_nm, shape=list(rend.shape), tiles=tiles, seams=rows,
+    out = dict(name=mosaic.name, pixel_size_nm=mosaic.pixel_size_nm, shape=list(rend.shape), inverted=rend.inverted, tiles=tiles, seams=rows,
                heldout=summarize(cv), rigid=rigid, vendor=vendor, rendered=summarize([np.array(v) for v in checked.values()]),
                step=[rnd(v / mosaic.tiles[0].scale, 0) for v in (inten.before, inten.after)], flags=flagged, files=files)
     if not mosaic.scanned:
@@ -298,6 +299,8 @@ def _crop(rend, s, size=480):
     b = rend.block(int(x), int(y), size, size)
     if b is None or (b > 0).mean() < 0.5:
         return None
+    if rend.inverted:
+        b = invert(b, rend.inverted)
     lo, hi = np.percentile(b[b > 0], (0.5, 99.5))
     im = np.where(b > 0, np.clip((b - lo) / max(hi - lo, 1) * 255, 0, 255), 0).astype(np.uint8)
     for a, z in ((0, 16), (size - 16, size)):      # ticks at the border show where the join runs
@@ -368,7 +371,7 @@ def write_html(path, mosaic, seams, sol, inten, rend, cv, rigid, vendor, checked
     h, w = rend.shape
     body = f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>{esc(mosaic.name)} stitching report</title><style>{CSS}</style><body class="viz"><main>
-<h1>{esc(mosaic.name)}</h1><p class="mut">{len(mosaic.tiles)} tiles, {w:,} x {h:,} px at {nm:g} nm. {esc('; '.join(outputs))}</p>
+<h1>{esc(mosaic.name)}</h1><p class="mut">{len(mosaic.tiles)} tiles, {w:,} x {h:,} px at {nm:g} nm. {esc('; '.join(outputs))}{f'. Gray values are inverted: {rend.inverted} - original value.' if rend.inverted else ''}</p>
 <div class="tiles"><div class="tile">Typical seam error<b>{f(c, 'median')}</b><span class="mut">{c.get('median', 0) * nm:.1f} nm, held-out median</span></div>
 <div class="tile">95% of patches within<b>{f(c, 'p95')}</b><span class="mut">{c.get('p95', 0) * nm:.1f} nm, held-out</span></div>
 <div class="tile">Tiles tied<b>{tied} of {len(mosaic.tiles)}</b><span class="mut">{sum(s.ok for s in seams)} of {len(seams)} overlaps matched</span></div>

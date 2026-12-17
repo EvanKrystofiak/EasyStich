@@ -62,6 +62,7 @@ class Renderer:
         self.lo, self.hi = extent(self.mosaic, sol)
         self.origin = self.lo.min(0)
         self.shape = tuple(int(v) for v in (self.hi.max(0) - self.origin + 1)[::-1])
+        self.inverted = None        # set by write_zarr: written value = inverted - rendered value
 
     def tile_map(self, i, x0, y0, w, h, step=16):
         """Tile coordinates (float32 x and y) of every pixel of a mosaic block."""
@@ -165,8 +166,16 @@ def _blocks(shape, size):
             yield x, y, min(size, shape[1] - x), min(size, shape[0] - y)
 
 
-def write_zarr(rend, path, workers=4, log=print, progress=lambda *a: None):
-    """OME-Zarr (v0.4) with a resolution pyramid. Written beside ``path`` and swapped in when complete."""
+def invert(a, total):
+    """Swap dark and bright; 0 still means not imaged."""
+    return np.where(a > 0, total - a.astype(np.int32), 0).astype(np.uint16)
+
+
+def write_zarr(rend, path, workers=4, log=print, progress=lambda *a: None, inverted=False):
+    """OME-Zarr (v0.4) with a resolution pyramid. Written beside ``path`` and swapped in when complete.
+
+    ``inverted`` mirrors the gray values within the range this mosaic uses, so nothing is clipped. The range is
+    known only once everything is rendered, hence the second pass."""
     tmp = path + ".partial"
     shutil.rmtree(tmp, ignore_errors=True)
     root = zarr.open_group(zarr.DirectoryStore(tmp, dimension_separator="/"), mode="w")
@@ -177,15 +186,32 @@ def write_zarr(rend, path, workers=4, log=print, progress=lambda *a: None):
 
     def job(b):
         r = rend.block(*b)
-        if r is not None:
-            x, y, w, h = b
-            base[y:y + h, x:x + w] = r
+        if r is None or not r.any():
+            return None
+        x, y, w, h = b
+        base[y:y + h, x:x + w] = r
+        return int(r[r > 0].min()), int(r.max())
+
+    def flip(b):
+        x, y, w, h = b
+        a = base[y:y + h, x:x + w]
+        if a.any():
+            base[y:y + h, x:x + w] = invert(a, rend.inverted)
 
     with ThreadPoolExecutor(workers) as ex:
-        for k, _ in enumerate(ex.map(job, todo), 1):
-            progress("render", k, len(todo))
-            if k % max(1, len(todo) // 5) == 0:
-                log(f"rendered {100 * k // len(todo)} %")
+        n, used = len(todo), []
+        steps = 10 * n + (n if inverted else 0)         # flipping a block takes about a tenth of rendering it
+        for k, r in enumerate(ex.map(job, todo), 1):
+            if r:
+                used.append(r)
+            progress("render", 10 * k, steps)
+            if k % max(1, n // 5) == 0:
+                log(f"rendered {100 * k // n} %")
+        if inverted and used:
+            rend.inverted = min(lo for lo, _ in used) + max(hi for _, hi in used)
+            log(f"inverting: new value = {rend.inverted} - old value")
+            for k, _ in enumerate(ex.map(flip, todo), 1):
+                progress("render", 10 * n + k, steps)
         levels = [base]
         area = base.shape[0] * base.shape[1]
         while max(levels[-1].shape) > 1024:

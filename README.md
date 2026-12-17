@@ -55,6 +55,7 @@ python -m emstitch "D:\Data\scan.lif" -o "D:\Results"
 | `--align-only` | Solve and report without writing the mosaic |
 | `--format zarr\|tiff\|both` | Output type (default both) |
 | `--no-intensity` | Leave pixel brightness as recorded |
+| `--invert` | Swap dark and bright in all output files. Values are mirrored within the range the mosaic uses |
 | `--feather N` | Blend width at joins in px (default 32) |
 | `--projection auto\|focus\|max` | How a Z stack becomes one image (default auto: best focus for widefield, maximum for confocal) |
 | `--channel N` | Channel to stitch, from 1 (Leica) |
@@ -74,7 +75,8 @@ python -m emstitch "D:\Data\scan.lif" -o "D:\Results"
 | `solution.json` | Every fitted parameter |
 | `qc.json` | What EasyStitch draws: tile outlines, joins, drift curves |
 
-Pixel value 0 means not imaged. Source files are never changed.
+Pixel value 0 means not imaged, also in an inverted mosaic. There each written value is `inverted` (in `solution.json`) minus
+the original one, so inverting can be undone exactly. Source files are never changed.
 
 ## How it works
 

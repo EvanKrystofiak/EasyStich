@@ -90,13 +90,14 @@ class TestServer(unittest.TestCase):
             time.sleep(0.1)
         self.assertFalse(os.path.exists(os.path.join(out, name)), "a cancelled job leaves nothing behind")
 
-        self.ask("POST", "/api/stitch", go)
+        self.ask("POST", "/api/stitch", dict(go, options=dict(invert=True)))
         j = self.wait(i, "done")
         self.assertEqual(j["percent"], 100)
         _, d = self.ask("GET", "/api/mosaic?id=" + i)
         q = d["qc"]
         self.assertEqual(len(q["tiles"]), s["mosaics"][0]["tiles"])
         self.assertLess(q["rendered"]["median"], 0.5)
+        self.assertGreater(q["inverted"], 0)
         h, w = q["shape"]
         for m in q["seams"]:
             if m.get("line"):

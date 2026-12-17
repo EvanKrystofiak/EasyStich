@@ -66,11 +66,11 @@
       ['Beam', E.num(i.kv) ? `${+i.kv.toPrecision(3)} kV${E.num(i.current_na) ? `, ${+i.current_na.toPrecision(3)} nA` : ''}` : null], ['Microscope', i.microscope], ['Mode', i.mode], ['Objective', i.objective], ['Detector', i.detector],
       ['Z stack', i.slices ? `${i.slices} slices, ${i.z_step_um.toFixed(2)} µm apart` : null], ['Channels', i.channels > 1 ? F.int(i.channels) : null],
       ['Magnification', E.num(i.magnification) ? F.int(i.magnification) + '×' : null], ['Exposure', E.num(i.exposure_s) ? `${i.exposure_s} s` : null], ['Defocus', E.num(i.defocus_um) ? `${i.defocus_um.toFixed(1)} µm` : null],
-      ['Dose', E.num(i.electrons_px) ? `${+i.electrons_px.toPrecision(2)} electrons per pixel` : null], ['Pixel values', i.value_scale > 1 ? `counts × ${i.value_scale}` : null],
+      ['Dose', E.num(i.electrons_px) ? `${+i.electrons_px.toPrecision(2)} electrons per pixel` : null], ['Pixel values', i.value_scale > 1 ? `counts × ${i.value_scale}` : null], ['Gray values', q && q.inverted ? `Inverted: ${q.inverted} − original value` : null],
       ['Dwell time', E.num(i.dwell_us) ? `${+i.dwell_us.toPrecision(3)} µs${i.line_average > 1 ? `, ${i.line_average}× line average` : ''}` : null],
       ['Stage settle time', E.num(i.settle_s) ? `${i.settle_s} s` : null], ['Started', i.started && F.date(i.started)], ['Finished', i.finished && F.date(i.finished)],
       ['Software', i.software], ['Source', d.path], i.missing && i.missing.length ? ['Missing tiles', i.missing.join(', ')] : null]));
-    const page = el('div', { class: 'page' }, head(d.name, d.source === 'leica' ? badge('LM', 'lm') : badge('EM', 'em'), badge(sourceName[d.source] || d.source), statusBadge(app, d)),
+    const page = el('div', { class: 'page' }, head(d.name, d.source === 'leica' ? badge('LM', 'lm') : badge('EM', 'em'), badge(sourceName[d.source] || d.source), statusBadge(app, d), q && q.inverted && badge('inverted', 'kind')),
       el('div', { class: 'overviewGrid' }, preview, right));
     if (!d.image) { page.append(acq, el('button', { class: 'primary bigAction', onclick: () => app.go('stitch', d.id) }, 'Stitch this mosaic…')); return page; }
     const files = card('Files', el('button', { class: 'small', onclick: () => app.reveal() }, 'Open folder'), el('p', { class: 'small dim', style: 'margin:0 0 8px;word-break:break-all' }, d.output), kv((d.outputs || []).map((f) => [f.name, F.bytes(f.bytes)])));
@@ -125,6 +125,7 @@
         usable.some((m) => m.slices > 1) && opt('Z stacks', select('projection', [['auto', 'Automatic'], ['focus', 'Best focus'], ['max', 'Maximum']], 'Z projection'), 'Best focus suits widefield images, maximum suits confocal. Automatic chooses by how the images were taken.'),
         usable.some((m) => m.channels > 1) && opt('Channel', number('channel', 1, 99, 'Channel number'), 'Which channel to stitch, counted from 1.'),
         opt('Brightness', el('label', { class: 'check2' }, el('input', { type: 'checkbox', checked: f.options.intensity, onchange: (e) => { f.options.intensity = e.target.checked; } }), 'Even out brightness between tiles'), 'Turn this off to keep gray values exactly as recorded.'),
+        opt('Invert', el('label', { class: 'check2' }, el('input', { type: 'checkbox', checked: f.options.invert, onchange: (e) => { f.options.invert = e.target.checked; } }), 'Swap dark and bright'), 'Applies to all output files. Areas without image stay black.'),
         opt('Blend width', el('div', { class: 'btnRow' }, number('feather', 1, 400, 'Blend width in pixels'), 'px')),
         opt('Threads', number('workers', 1, st.cores, 'Number of threads'), `This computer has ${st.cores}. Stitching runs at low priority and never uses the GPU.`))),
       el('div', { class: 'startRow' }, btn, note));

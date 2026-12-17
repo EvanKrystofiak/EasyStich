@@ -54,6 +54,7 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=4, help="parallel threads (default 4)")
     ap.add_argument("--format", choices=("zarr", "tiff", "both"), default="both")
     ap.add_argument("--no-intensity", action="store_true", help="leave pixel brightness as recorded")
+    ap.add_argument("--invert", action="store_true", help="swap dark and bright in the mosaic; areas without image stay 0")
     ap.add_argument("--feather", type=float, default=32, help="blend width at joins, px (default 32)")
     ap.add_argument("--projection", choices=("auto", "focus", "max"), default="auto",
                     help="Z stacks: best focus or maximum (auto: best focus for widefield, maximum for confocal)")
@@ -115,7 +116,7 @@ def main(argv=None):
     if not a.align_only:
         log(f"rendering {rend.shape[1]:,} x {rend.shape[0]:,} px")
         zp, tp = os.path.join(out, mos.name + ".ome.zarr"), os.path.join(out, mos.name + ".ome.tif")
-        levels = write_zarr(rend, zp, a.workers, log, progress)
+        levels = write_zarr(rend, zp, a.workers, log, progress, a.invert)
         small = next((z for z in levels if max(z.shape) <= 4096), levels[-1])[:]
         if (small > 0).any():
             lo, hi = np.percentile(small[small > 0], (0.2, 99.8))
@@ -136,7 +137,7 @@ def main(argv=None):
     vendor = report.vendor_error(mos, seams)
     with open(os.path.join(out, "solution.json"), "w") as fh:
         json.dump(dict(emstitch=__version__, mosaic=mos.name, pixel_size_nm=mos.pixel_size_nm,
-                       origin=rend.origin.tolist(), shape=rend.shape, alignment=sol.to_dict(), intensity=inten.to_dict(),
+                       origin=rend.origin.tolist(), shape=rend.shape, inverted=rend.inverted, alignment=sol.to_dict(), intensity=inten.to_dict(),
                        heldout=c, rigid_heldout=rigid, vendor=vendor, stage_scale=scale,
                        rendered=summarize([np.array(v) for v in checked.values()]), flags=flagged), fh, indent=1)
     report.write_csv(os.path.join(out, "seams.csv"), mos, seams, sol, cv, checked)

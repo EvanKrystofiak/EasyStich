@@ -22,7 +22,7 @@ CONFIG = os.path.join(ROOT, "config", "settings.json")
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg"}
 DEFAULTS = dict(folder=None, output=os.path.join(os.path.dirname(ROOT), "output"),
-                options=dict(format="both", intensity=True, feather=32, workers=4, projection="auto", channel=1))
+                options=dict(format="both", intensity=True, invert=False, feather=32, workers=4, projection="auto", channel=1))
 IDLE_SECONDS = 300
 # Bytes written per byte of raw tile data, from the first two Atlas regions.
 SIZE = dict(zarr=0.65, tiff=0.65, work=0.40)
@@ -35,7 +35,7 @@ class UserError(Exception):
 def clean_options(o):
     o = dict(DEFAULTS["options"], **(o or {}))
     try:
-        out = dict(format=o["format"], intensity=bool(o["intensity"]), feather=float(o["feather"]), workers=int(o["workers"]),
+        out = dict(format=o["format"], intensity=bool(o["intensity"]), invert=bool(o["invert"]), feather=float(o["feather"]), workers=int(o["workers"]),
                    projection=o["projection"], channel=int(o["channel"]))
     except (TypeError, ValueError):
         raise UserError("Blend width, threads and channel must be numbers.")

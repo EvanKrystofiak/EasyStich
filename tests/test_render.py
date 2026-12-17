@@ -49,6 +49,20 @@ class TestEndToEnd(unittest.TestCase):
             np.testing.assert_array_equal(t.asarray(), a)
             np.testing.assert_array_equal(t.series[0].levels[1].asarray(), self.im["1"][:])
 
+    def test_inverted(self):
+        out = os.path.join(self.tmp.name, "inverted")
+        with contextlib.redirect_stdout(io.StringIO()):
+            main([os.path.join(self.tmp.name, "RegionE"), "-o", out, "--format", "tiff", "--invert"])
+        a = self.im["0"][:].astype(int)
+        b = tifffile.imread(os.path.join(out, "RegionE", "RegionE.ome.tif")).astype(int)
+        with open(os.path.join(out, "RegionE", "solution.json")) as fh:
+            s = json.load(fh)
+        self.assertEqual(s["inverted"], a[a > 0].min() + a.max())
+        self.assertIsNone(self.sol["inverted"])
+        np.testing.assert_array_equal(b, np.where(a > 0, s["inverted"] - a, 0))
+        self.assertEqual((b[a > 0].min(), b.max()), (a[a > 0].min(), a.max()))
+        self.assertEqual(s["rendered"], self.sol["rendered"])           # measured on the same pixels
+
     def test_no_holes_and_no_dark_edges(self):
         import cv2
         a = self.im["0"][:]
