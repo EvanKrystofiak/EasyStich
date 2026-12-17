@@ -14,8 +14,8 @@
   const head = (title, ...sub) => el('div', { class: 'pageHead' }, el('h1', { class: 'pageTitle' }, title), el('div', { class: 'subtitle' }, sub));
   const check = (kind, title, detail) => el('div', { class: 'check ' + kind }, el('div', { class: 'checkIcon', 'aria-hidden': 'true' }, { warn: '!', ok: '✓', error: '×', info: 'i' }[kind]),
     el('div', null, el('div', { class: 'checkTitle' }, title), detail && el('div', { class: 'checkDetail dim' }, detail)));
-  const sourceName = { atlas5: 'Atlas 5', serialem: 'SerialEM', tomo5: 'Tomo5 search map', leica: 'Leica LAS X' };
-  const vendorName = { atlas5: "Atlas's saved stitch", serialem: "SerialEM's own alignment" };
+  const sourceName = { atlas5: 'Atlas 5', serialem: 'SerialEM', tomo5: 'Tomo5 search map', pyfib: 'pyFIB', leica: 'Leica LAS X' };
+  const vendorName = { atlas5: "Atlas's saved stitch", serialem: "SerialEM's own alignment", pyfib: "pyFIB's own stitch" };
 
   function statusBadge(app, d) {
     const j = app.jobOf(d.id);
@@ -42,7 +42,7 @@
       el('div', { class: 'card' }, el('h3', null, 'SerialEM'), el('p', { class: 'dim' }, 'Montages saved as an .mrc stack with its .mrc.mdoc file.')),
       el('div', { class: 'card' }, el('h3', null, 'Tomo5'), el('p', { class: 'dim' }, 'Search maps from a Krios or Glacios: folders with a SearchMap.dm file and Tile_*.mrc images.')),
       el('div', { class: 'card' }, el('h3', null, 'Leica LAS X'), el('p', { class: 'dim' }, 'Tile scans in .lif files. Z stacks are turned into one image per tile.')),
-      el('div', { class: 'card' }, el('h3', null, 'pyFIB'), el('p', { class: 'dim' }, 'Planned. Tile sets cannot be opened yet.'))),
+      el('div', { class: 'card' }, el('h3', null, 'pyFIB'), el('p', { class: 'dim' }, 'Tile set folders with a tileset.json file and one image per tile.'))),
     el('p', { class: 'center dim small' }, E.copyright));
 
   // ------------------------------------------------------------------ overview

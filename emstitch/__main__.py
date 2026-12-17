@@ -137,7 +137,8 @@ def main(argv=None):
     vendor = report.vendor_error(mos, seams)
     with open(os.path.join(out, "solution.json"), "w") as fh:
         json.dump(dict(emstitch=__version__, mosaic=mos.name, pixel_size_nm=mos.pixel_size_nm,
-                       origin=rend.origin.tolist(), shape=rend.shape, inverted=rend.inverted, alignment=sol.to_dict(), intensity=inten.to_dict(),
+                       origin=rend.origin.tolist(), shape=rend.shape, inverted=rend.inverted,
+                       repairs={t.name: t.meta["repair"] for t in mos.tiles if "repair" in t.meta}, alignment=sol.to_dict(), intensity=inten.to_dict(),
                        heldout=c, rigid_heldout=rigid, vendor=vendor, stage_scale=scale,
                        rendered=summarize([np.array(v) for v in checked.values()]), flags=flagged), fh, indent=1)
     report.write_csv(os.path.join(out, "seams.csv"), mos, seams, sol, cv, checked)

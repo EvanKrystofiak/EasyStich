@@ -7,6 +7,7 @@ import numpy as np
 
 from .match import MatchConfig, match_pair, refine_pair, rescue_pair
 from .solve import SolveConfig, components, reject_gross, solve
+from .torn import repair_tile
 
 
 def tracked(results, total, stage, progress):
@@ -43,6 +44,15 @@ def align(cache, mcfg=MatchConfig(), scfg=SolveConfig(), workers=4, log=print, p
         pairs = mos.pairs()
         seams = tracked(ex.map(lambda p: match_pair(cache, *p, mcfg), pairs), len(pairs), "match", progress)
         log(f"first pass: {sum(s.ok for s in seams)} of {len(seams)} overlaps matched")
+        for i in [i for i, t in enumerate(mos.tiles) if t.meta.get("torn")]:
+            t = mos.tiles[i]
+            if repair_tile(cache, i, seams):
+                log(f"{t.label}: torn lines put back in place")
+                again = [k for k, s in enumerate(seams) if i in (s.a, s.b)]
+                for k, s in zip(again, ex.map(lambda k: match_pair(cache, *pairs[k], mcfg), again)):
+                    seams[k] = s
+            else:
+                log(f"{t.label}: torn lines left as they are ({t.meta['unrepaired']})")
         for _ in range(2):            # a rescued seam can improve the prediction for the next one
             rough = reject_gross(mos, seams, scfg)
             retry = [i for i, s in enumerate(seams) if not s.ok]

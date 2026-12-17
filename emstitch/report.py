@@ -31,7 +31,7 @@ RAMP = ["#b6d5f8", "#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"]
 EDGES = [0.25, 0.5, 1.0, 1.5, 3.0]
 
 
-MAKER = {"atlas5": "Atlas", "serialem": "SerialEM", "tomo5": "Tomo5", "leica": "LAS X"}
+MAKER = {"atlas5": "Atlas", "serialem": "SerialEM", "tomo5": "Tomo5", "pyfib": "pyFIB", "leica": "LAS X"}
 
 
 def vendor_error(mosaic, seams):
@@ -95,20 +95,30 @@ def rendered_check(rend, seams, per_seam=4, seed=1, progress=lambda *a: None):
     return out
 
 
+def _torn_share(rend, i, layer):
+    """Share of a resampled block that shows torn lines of tile i."""
+    t = rend.mosaic.tiles[i]
+    y = (layer[2] + 0.5) * t.height
+    return sum(float(((y >= p) & (y < q)).mean()) for p, q in t.meta.get("torn", ()))
+
+
 def _check_join(rend, s, per_seam, size, search, jitter, rng):
     sol, scanned = rend.sol, rend.mosaic.scanned
     w, h = size[0] + 2 * search, size[1] + 2 * search
     c = sol.to_mosaic(s.a, s.pa) - rend.origin
     at = [c[i] + rng.uniform(-jitter, jitter, 2) for i in rng.choice(len(c), min(per_seam, len(c)), replace=False)]
     m = np.median(c, axis=0)
-    first = 0 if not scanned else max(sol.to_mosaic(i, sol.to_tile(i, m + rend.origin) * [1, 0])[1] for i in (s.a, s.b)) - rend.origin[1]
+    # first line of each tile that is not torn
+    top = {i: next((q for p, q in [*t.meta.get("torn", ()), *t.meta.get("repair", {}).get("blank", ())] if p == 0), 0)
+           for i, t in ((i, rend.mosaic.tiles[i]) for i in (s.a, s.b))}
+    first = 0 if not scanned else max(sol.to_mosaic(i, sol.to_tile(i, m + rend.origin) * [1, 0] + [0, top[i]])[1] for i in (s.a, s.b)) - rend.origin[1]
     if scanned:
         at.append(np.array([m[0], first + h / 2 + 8]))
     e = []
     for p in at:
         x, y = (p - [w / 2, h / 2]).astype(int)
         la, lb = (rend.layer(i, x, y, w, h) for i in (s.a, s.b))
-        if la is None or lb is None or min(la[1].min(), lb[1].min()) < 3:
+        if la is None or lb is None or min(la[1].min(), lb[1].min()) < 3 or _torn_share(rend, s.a, la) + _torn_share(rend, s.b, lb) > 0.05:
             continue
         A, B = (cv2.GaussianBlur(l[0], (0, 0), max(1.5, rend.mosaic.smooth)) - cv2.GaussianBlur(l[0], (0, 0), 30) for l in (la, lb))
         r = _ncc(A, B[search:-search, search:-search])
@@ -134,6 +144,19 @@ def flags(mosaic, seams, comps, cv, rend, checked, scale=None):
         f.append(f"Stage and pixel size disagree: the tiles lie {100 * abs(1 - scale):.1f} % {'closer together' if scale < 1 else 'farther apart'} in the "
                  f"images than their stage positions say. If the stage is right, one pixel is {nm / scale:.4g} nm and not {nm:.4g} nm. "
                  "The joins are not affected, but the scale in the saved files may be off by this much.")
+    for t in mosaic.tiles:
+        r, span = t.meta.get("repair"), lambda v: ", ".join(f"{p + 1} to {q}" if q - p > 1 else str(q) for p, q in v)
+        if r:
+            lost = [v for v in r["blank"] if v[0] > 0 and v[1] < t.height]
+            ends = [v for v in r["blank"] if v not in lost]
+            f.append(f"The image jumped during the scan of {t.label}, at lines {span(r['torn'])} of {t.height}. This was repaired."
+                     + (f" Lines were moved by up to {r['largest']:.0f} px to where {' and '.join(r['helpers'])} {'shows' if len(r['helpers']) == 1 else 'show'} the same tissue."
+                        if r["largest"] >= 2 else "")
+                     + (f" Lines {span(lost)} of the repaired tile were never recorded and stay blank unless another tile covers them." if lost else "")
+                     + (f" Lines {span(ends)}, a loose strip at the tile's edge, were left out." if ends else ""))
+        elif t.meta.get("torn"):
+            f.append(f"The image jumped during the scan of {t.label}, which tore lines {span(t.meta['torn'])} of {t.height}. They could not be repaired: "
+                     f"{t.meta.get('unrepaired', 'not tried')}. They are shown only where no other tile covers them; there the mosaic is torn as well.")
     for c in comps[1:]:
         if len(c) > 1:
             f.append(f"A group of {len(c)} tiles is not tied to the rest, so its distance from the rest is only as good as the stage: "

@@ -3,9 +3,9 @@
 Stitches tiled electron and light microscopy data and corrects drift and distortion within each tile. CPU only.
 EasyStitch is the window; `emstitch` is the engine and command line behind it.
 
-Supported now: Atlas 5 region folders (SEM), SerialEM montages (TEM, an `.mrc` stack with its `.mrc.mdoc`),
+Supported now: Atlas 5 region folders (SEM), pyFIB tile sets (SEM, a folder with `tileset.json` and one `.bmp` per tile), SerialEM montages (TEM, an `.mrc` stack with its `.mrc.mdoc`),
 Tomo5 search maps from a Krios or Glacios (folders with `SearchMap.dm` and one `.mrc` per tile)
-and Leica LAS X tile scans (`.lif`, widefield or confocal, with or without Z stacks). pyFIB is planned.
+and Leica LAS X tile scans (`.lif`, widefield or confocal, with or without Z stacks).
 
 ## Install (Windows)
 
@@ -45,6 +45,7 @@ From this folder:
 
 ```powershell
 python -m emstitch "D:\Data\Session\User\Region1" -o "D:\Results"
+python -m emstitch "D:\Data\tiles\26560" -o "D:\Results"
 python -m emstitch "D:\Data\montage.mrc.mdoc" -o "D:\Results"
 python -m emstitch "D:\Data\Session\SearchMaps\SearchMap_1_20261013_113752" -o "D:\Results"
 python -m emstitch "D:\Data\scan.lif" -o "D:\Results"
@@ -89,6 +90,16 @@ the original one, so inverting can be undone exactly. Source files are never cha
 5. `render.py` resamples the raw tiles once. The first scan of a spot is shown, unless that tile
    is clearly out of focus.
 6. `report.py` measures what is left, including on the resampled pixels.
+
+pyFIB tiles use the same model as Atlas 5. Their 8 bit values are written as 16 bit, times 257, so that averages keep their
+fractions. Tile places come from the stage readings and pyFIB's stage calibration; its own stitch, if present in `mosaic/`,
+is only compared with. Tiles keep pyFIB's numbering, from r0-c0.
+
+If the image jumps while a tile is scanned, no smooth drift curve fits. Such torn lines are found by comparing each line with
+the next and repaired (`torn.py`): a jump moves whole lines, so each one is looked for in a neighboring tile and moved back
+over its full width. Tissue that the jump skipped stays blank unless another tile covers it, and a loose strip at the edge of a
+tile is left out. If the match is not clear, or two neighbors disagree, nothing is moved; the torn lines are then shown only
+where no other tile covers them. The report lists every case, `solution.json` the details under `repairs`. Source files are not changed.
 
 Camera images (TEM) differ in four ways, all in `camera.py`. There is no drift curve: a lens distortion shared by all tiles
 and a gentle warp of each tile take its place. Overlaps are matched at their true width, down to about 60 px. Brightness is

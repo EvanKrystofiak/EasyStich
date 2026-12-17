@@ -94,6 +94,13 @@ class Renderer:
         dist = np.minimum(dist, np.minimum(np.minimum(fx, t.width - 1 - fx), np.minimum(fy, t.height - 1 - fy)))
         if dist.max() <= EDGE:
             return None
+        for p, q in t.meta.get("torn", ()):          # shown only where no other tile covers it
+            dist = np.minimum(dist, np.float32(EDGE) + np.maximum(np.maximum(p - fy, fy - q + 1), np.float32(1e-3)))
+        for p, q in t.meta.get("repair", {}).get("blank", ()):              # rows nobody recorded
+            away = np.maximum(p - 0.5 - fy, fy - (q - 0.5))
+            dist = np.where(away >= 0, np.minimum(dist, np.float32(EDGE) + np.maximum(away, np.float32(1e-3))), 0)
+        if dist.max() <= EDGE:
+            return None
         src = self.cache.raw(i)[y1:y2, x1:x2].astype(np.float32)
         im = cv2.remap(src, mx + np.float32(c[0] - x1), my + np.float32(c[1] - y1), cv2.INTER_CUBIC,
                        borderMode=cv2.BORDER_REPLICATE)

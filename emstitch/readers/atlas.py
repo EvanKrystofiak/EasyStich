@@ -88,13 +88,13 @@ def _info(root):
     return {k: v for k, v in out.items() if v is not None}
 
 
-def _landing_groups(tiles):
-    """Stage backlash depends on the last x move, which a row change does not reset."""
+def _landing_groups(tiles, least=1.0):
+    """Stage backlash depends on the last x move, which a row change does not reset. ``least``: px that count as a move."""
     move = [b.nominal[0] - a.nominal[0] for a, b in zip(tiles, tiles[1:])]
-    moves = [m for m in move if abs(m) > 1]
+    moves = [m for m in move if abs(m) > least]
     last = moves[0] if moves else 0.0
     for t, m in zip(tiles, [0.0] + move):
-        if abs(m) > 1:
+        if abs(m) > least:
             last = m
         t.group = "+x" if last > 0 else "-x" if last < 0 else "all"
 

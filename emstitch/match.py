@@ -144,9 +144,10 @@ def _starts(lo, hi, size, step):
     return np.linspace(lo, hi - size, n) if n > 1 else [(lo + hi - size) / 2]
 
 
-def _fine(A, B, box, guess, cfg, patch, step, search, min_valid=0.9, least=None):
+def _fine(A, B, box, guess, cfg, patch, step, search, min_valid=0.9, least=None, retry=False):
     """Grid of patches filling the true overlap edge to edge. ``guess(p)`` gives the expected
-    full offset at p, ``least`` the lowest acceptable score and gap."""
+    full offset at p, ``least`` the lowest acceptable score and gap. ``retry``: where drift makes the
+    overlap narrower than usual, a patch of its full width cannot slide into place; try a narrower one."""
     score, gap = least or (cfg.min_score, cfg.min_gap)
     w, h = min(patch[0], int(box[1] - box[0])), min(patch[1], int(box[3] - box[2]))
     out = []
@@ -154,6 +155,8 @@ def _fine(A, B, box, guess, cfg, patch, step, search, min_valid=0.9, least=None)
         for x in _starts(box[0], box[1], w, step[0]):
             c = np.array([x + w / 2, y + h / 2])
             r = _match_window(A, B, x, y, w, h, guess(c), search, min_valid)
+            if r is None and retry and w > box[1] - box[0] - 2 * search:
+                r = _match_window(A, B, x + search, y, w - 2 * search, h, guess(c), search, min_valid)
             if r is not None and r[1] >= score and r[2] >= gap:
                 out.append((*(c - 0.5), *r[0], r[1]))
     return np.array(out).reshape(-1, 5)
@@ -308,7 +311,7 @@ def match_pair(cache, a, b, cfg=MatchConfig()) -> Seam:
     if min(tbox[1] - tbox[0], tbox[3] - tbox[2]) < cfg.patch[1]:
         return seam
     A, B = _bands(cache, a, b, tbox, d, 160, 2)
-    return _finish(cache, seam, _fine(A, B, tbox, guess, cfg, cfg.patch, cfg.step, cfg.fine_search), 4, "matched")
+    return _finish(cache, seam, _fine(A, B, tbox, guess, cfg, cfg.patch, cfg.step, cfg.fine_search, retry=True), 4, "matched")
 
 
 def rescue_pair(cache, a, b, d, cfg=MatchConfig()) -> Seam:

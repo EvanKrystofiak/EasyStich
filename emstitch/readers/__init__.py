@@ -2,9 +2,9 @@
 ``can_read(path)`` and ``read(path)`` in a new module and list it here."""
 import os
 
-from . import atlas, leica, serialem, tomo5
+from . import atlas, leica, pyfib, serialem, tomo5
 
-READERS = [atlas, serialem, tomo5, leica]
+READERS = [atlas, pyfib, serialem, tomo5, leica]
 SKIP = {"chips", "system volume information", "windows", "program files", "program files (x86)"}
 
 

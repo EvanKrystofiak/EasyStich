@@ -28,6 +28,7 @@ class Tile:
     projection: str | None = None   # how to turn that stack into one image
     lift: float = 0.0               # added to stored values, so that none is 0 or negative
     scale: float = 1.0              # stored values are multiplied by this before ``lift`` is added
+    rows_used: int | None = None    # lines recorded before a scan was stopped; the rest of the image is blank
     bottom_up: bool = True          # an MRC section starts with its lowest row, as SerialEM writes it
 
     @property
